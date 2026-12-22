@@ -1,0 +1,188 @@
+#!/bin/bash
+
+APP_DIR="${TRIM_APPDEST:-$(cd "$(dirname "$0")/.." && pwd)}"
+VAR_DIR="${TRIM_PKGVAR:-/tmp/media-dl-var}"
+LOG_FILE="${VAR_DIR}/info.log"
+PID_FILE="${VAR_DIR}/app.pid"
+PORT="${TRIM_SERVICE_PORT:-18080}"
+SOCKET_PATH="${MEDIA_DL_SOCKET:-}"
+DATA_DIR="${VAR_DIR}/data"
+VENV_DIR="${VAR_DIR}/venv"
+
+# Ensure files created by media-dl are writable/deletable by NAS users in File Manager & SMB
+umask 0000
+
+mkdir -p \
+    "${VAR_DIR}" \
+    "${DATA_DIR}" \
+    "${DATA_DIR}/downloads" \
+    "${DATA_DIR}/cookies" \
+    "${DATA_DIR}/home" \
+    "${DATA_DIR}/cache/pip" \
+    "${DATA_DIR}/config" \
+    "${DATA_DIR}/tmp"
+
+find_python() {
+    for py in \
+        /var/apps/python312/target/bin/python3 \
+        /var/apps/python312/target/bin/python3.12 \
+        /usr/bin/python3.12 \
+        /usr/local/bin/python3.12 \
+        "$(command -v python3 2>/dev/null)"; do
+        if [ -n "$py" ] && [ -x "$py" ]; then
+            echo "$py"
+            return 0
+        fi
+    done
+    return 1
+}
+
+log_msg() {
+    echo "$(date '+%Y-%m-%d %H:%M:%S') [media-dl] $1" >> "${LOG_FILE}"
+}
+
+resolve_download_dir() {
+    if [ -n "${TRIM_DATA_SHARE_PATHS}" ]; then
+        IFS=':' read -ra shares <<< "${TRIM_DATA_SHARE_PATHS}"
+        for s in "${shares[@]}"; do
+            case "$s" in
+                */@appshare/*|*/@appdata/*|*/@appcenter/*) continue ;;
+            esac
+            if [ -n "$s" ] && [ -d "$s" ] && [ -w "$s" ]; then
+                echo "$s"
+                return 0
+            fi
+        done
+    fi
+    echo ""
+}
+
+check_process() {
+    local pid="$1"
+    if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
+        return 0
+    fi
+    return 1
+}
+
+start_process() {
+    if [ -f "${PID_FILE}" ]; then
+        local old_pid
+        old_pid="$(head -n 1 "${PID_FILE}" | tr -d '[:space:]')"
+        if check_process "$old_pid"; then
+            log_msg "Already running with PID ${old_pid}"
+            return 0
+        fi
+        rm -f "${PID_FILE}"
+    fi
+
+    local base_py
+    base_py="$(find_python)" || {
+        log_msg "ERROR: python3 not found"
+        return 1
+    }
+
+    local py_bin="${base_py}"
+    if [ -x "${VENV_DIR}/bin/python3" ]; then
+        py_bin="${VENV_DIR}/bin/python3"
+    fi
+
+    local dl_dir
+    dl_dir="$(resolve_download_dir)"
+
+    # Redirect HOME/XDG/PIP/TMP into writable appdata directory (fixes /home/media-dl/.cache/pip permission warning)
+    export HOME="${DATA_DIR}/home"
+    export XDG_CACHE_HOME="${DATA_DIR}/cache"
+    export XDG_CONFIG_HOME="${DATA_DIR}/config"
+    export PIP_CACHE_DIR="${DATA_DIR}/cache/pip"
+    export TMPDIR="${DATA_DIR}/tmp"
+
+    export MEDIA_DL_DATA_DIR="${DATA_DIR}"
+    export MEDIA_DL_DEFAULT_DOWNLOAD_DIR="${dl_dir}"
+    export MEDIA_DL_SHARE_PATHS="${TRIM_DATA_SHARE_PATHS:-}"
+    export MEDIA_DL_VENV_DIR="${VENV_DIR}"
+    export MEDIA_DL_BASE_PYTHON="${base_py}"
+    export MEDIA_DL_HOST="0.0.0.0"
+    export MEDIA_DL_PORT="${PORT}"
+    export MEDIA_DL_SOCKET="${SOCKET_PATH}"
+    export PYTHONUNBUFFERED=1
+
+    log_msg "Starting Media-DL server: python=${py_bin} port=${PORT} data=${DATA_DIR} downloads=${dl_dir} home=${HOME}"
+    nohup "${py_bin}" "${APP_DIR}/server/app.py" >> "${LOG_FILE}" 2>&1 &
+    local new_pid=$!
+    printf "%s" "${new_pid}" > "${PID_FILE}"
+
+    local i=0
+    while [ $i -lt 20 ]; do
+        sleep 0.25
+        if ! check_process "${new_pid}"; then
+            log_msg "ERROR: process ${new_pid} exited early"
+            rm -f "${PID_FILE}"
+            return 1
+        fi
+        i=$((i + 1))
+    done
+
+    log_msg "Started successfully with PID ${new_pid}"
+    return 0
+}
+
+stop_process() {
+    if [ ! -r "${PID_FILE}" ]; then
+        log_msg "No PID file found"
+        return 0
+    fi
+    local pid
+    pid="$(head -n 1 "${PID_FILE}" | tr -d '[:space:]')"
+    if check_process "$pid"; then
+        log_msg "Stopping PID ${pid}"
+        kill -TERM "$pid" 2>/dev/null || true
+        local i=0
+        while check_process "$pid" && [ $i -lt 20 ]; do
+            sleep 0.25
+            i=$((i + 1))
+        done
+        if check_process "$pid"; then
+            log_msg "Force killing PID ${pid}"
+            kill -KILL "$pid" 2>/dev/null || true
+        fi
+    fi
+    rm -f "${PID_FILE}"
+    log_msg "Stopped"
+    return 0
+}
+
+status_process() {
+    if [ -f "${PID_FILE}" ]; then
+        local pid
+        pid="$(head -n 1 "${PID_FILE}" | tr -d '[:space:]')"
+        if check_process "$pid"; then
+            return 0
+        fi
+        rm -f "${PID_FILE}"
+    fi
+    return 3
+}
+
+case "$1" in
+    start)
+        start_process
+        exit $?
+        ;;
+    stop)
+        stop_process
+        exit $?
+        ;;
+    status)
+        status_process
+        exit $?
+        ;;
+    restart)
+        stop_process
+        start_process
+        exit $?
+        ;;
+    *)
+        exit 1
+        ;;
+esac

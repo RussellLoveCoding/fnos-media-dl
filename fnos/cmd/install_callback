@@ -1,0 +1,17 @@
+#!/bin/bash
+VAR_DIR="${TRIM_PKGVAR:-/tmp/media-dl-var}"
+DATA_DIR="${VAR_DIR}/data"
+mkdir -p "${DATA_DIR}" "${DATA_DIR}/downloads" "${DATA_DIR}/cookies"
+
+SETTINGS_FILE="${DATA_DIR}/wizard_seed.json"
+if [ ! -f "${SETTINGS_FILE}" ]; then
+    PROXY="${wizard_proxy:-}"
+    PIP_IDX="${wizard_pip_index:-}"
+    cat > "${SETTINGS_FILE}" <<EOF
+{
+  "proxy": "${PROXY}",
+  "pip_index_url": "${PIP_IDX}"
+}
+EOF
+fi
+exit 0

@@ -1,0 +1,16 @@
+appname                    = media-dl
+version                    = 1.0.7
+display_name               = Media-DL 下载器
+desc                       = 集成 gallery-dl 与 yt-dlp 的飞牛原生图集与视频下载器，支持桌面原生窗口、可视化下载参数引导、自动更新内核、代理参数设置与媒体库预览。
+platform                   = all
+source                     = thirdparty
+maintainer                 = Media-DL fnOS
+distributor                = thirdparty
+os_min_version                    = 1.0.7
+desktop_uidir              = ui
+desktop_applaunchname      = media-dl.Application
+service_port               = 18080
+checkport                  = true
+ctl_stop                   = true
+disable_authorization_path = false
+install_dep_apps           = python312

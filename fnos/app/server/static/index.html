@@ -1,0 +1,486 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Media-DL 下载器</title>
+  <link rel="stylesheet" href="style.css?v=1.0.7" />
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-icon">M</div>
+        <div class="brand-text">
+          <div class="brand-title">Media-DL</div>
+          <div class="brand-sub">gallery-dl + yt-dlp</div>
+        </div>
+      </div>
+
+      <div class="core-pills">
+        <div class="core-pill">
+          <span>gallery-dl</span>
+          <strong id="gdlVerMini">...</strong>
+        </div>
+        <div class="core-pill">
+          <span>yt-dlp</span>
+          <strong id="ytdlpVerMini">...</strong>
+        </div>
+      </div>
+
+      <nav class="nav-list">
+        <button class="nav-item active" data-tab="tasks">
+          <span class="nav-dot"></span>下载任务
+          <span class="nav-badge" id="runningBadge">0</span>
+        </button>
+        <button class="nav-item" data-tab="gallery">
+          <span class="nav-dot"></span>媒体库预览
+        </button>
+        <button class="nav-item" data-tab="cookies">
+          <span class="nav-dot"></span>Cookies 管理
+        </button>
+        <button class="nav-item" data-tab="config">
+          <span class="nav-dot"></span>gallery-dl 配置
+        </button>
+        <button class="nav-item" data-tab="settings">
+          <span class="nav-dot"></span>代理与内核更新
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="stat-row"><span>排队中</span><strong id="statQueued">0</strong></div>
+        <div class="stat-row"><span>已完成</span><strong id="statDone">0</strong></div>
+        <div class="stat-row"><span>失败</span><strong id="statFailed">0</strong></div>
+      </div>
+    </aside>
+
+    <main class="content">
+      <div id="missingCoreBanner" class="banner banner-warn hidden">
+        <span id="missingCoreText">正在检测或安装缺失内核，也可前往「代理与内核更新」手动触发或配置代理/镜像源。</span>
+        <button class="btn btn-primary btn-sm" id="jumpToSettingsBtn">查看状态</button>
+      </div>
+      <div id="internalDirBanner" class="banner banner-warn hidden">
+        <span id="internalDirText">⚠️ 当前下载目录位于飞牛内部目录（文件管理不可见）。请先在「应用中心 → Media-DL → 文件夹权限」授权一个「我的文件」目录并设为下载根目录。</span>
+        <button class="btn btn-primary btn-sm" id="jumpToDirSettingsBtn">去修改</button>
+      </div>
+
+      <!-- TAB: TASKS -->
+      <section id="tab-tasks" class="tab-panel active">
+        <header class="page-header">
+          <div>
+            <h1>下载任务</h1>
+            <p class="subtitle">粘贴链接后系统将自动推荐内核与参数，也可按引导点选画质、音质与封装格式</p>
+          </div>
+          <div class="header-actions">
+            <button class="btn btn-ghost" id="clearFinishedBtn">清理已结束</button>
+            <button class="btn btn-ghost" id="refreshTasksBtn">刷新</button>
+          </div>
+        </header>
+
+        <div class="card wizard-card">
+          <!-- Step 1: URLs + Live Recommendation -->
+          <div class="wizard-step">
+            <div class="step-label"><span class="step-num">1</span> 粘贴下载链接（每行一个 URL）</div>
+            <textarea id="taskUrls" rows="3" placeholder="https://www.youtube.com/watch?v=...&#10;https://www.bilibili.com/video/BV...&#10;https://x.com/user/media&#10;https://www.pixiv.net/artworks/..."></textarea>
+            <div id="smartHint" class="smart-hint hidden"></div>
+          </div>
+
+          <!-- Step 2: Engine Visual Cards -->
+          <div class="wizard-step">
+            <div class="step-label"><span class="step-num">2</span> 选择下载内核</div>
+            <div class="choice-grid cols-3" id="engineCards">
+              <button type="button" class="choice-card active" data-engine-pick="auto">
+                <div class="choice-head">
+                  <span class="choice-title">🤖 智能自动</span>
+                  <span class="rec-badge">推荐</span>
+                </div>
+                <div class="choice-desc">视频站走 yt-dlp，图集/社交站走 gallery-dl，混合粘贴自动分流</div>
+              </button>
+              <button type="button" class="choice-card" data-engine-pick="yt-dlp">
+                <div class="choice-head">
+                  <span class="choice-title">🎬 yt-dlp</span>
+                </div>
+                <div class="choice-desc">专注 YouTube、B站、抖音、Twitch 等视频与音频提取</div>
+              </button>
+              <button type="button" class="choice-card" data-engine-pick="gallery-dl">
+                <div class="choice-head">
+                  <span class="choice-title">🖼️ gallery-dl</span>
+                </div>
+                <div class="choice-desc">专注 Pixiv、X/Twitter、Instagram、漫画图集原图批量抓取</div>
+              </button>
+            </div>
+          </div>
+
+          <!-- Step 3A: yt-dlp Visual Parameter Guide -->
+          <div class="wizard-step" id="ytdlpGuideSection">
+            <div class="step-label"><span class="step-num">3</span> 音视频参数引导（yt-dlp）</div>
+
+            <div class="sub-label">下载内容类型</div>
+            <div class="choice-grid cols-3" id="mediaModeCards">
+              <button type="button" class="choice-card compact active" data-media-mode="video_audio">
+                <div class="choice-head"><span class="choice-title">🎬 视频 + 音频</span><span class="rec-badge">推荐</span></div>
+                <div class="choice-desc">完整音画合并输出</div>
+              </button>
+              <button type="button" class="choice-card compact" data-media-mode="audio_only">
+                <div class="choice-head"><span class="choice-title">🎵 仅下载音频</span></div>
+                <div class="choice-desc">提取音乐/播客/原声</div>
+              </button>
+              <button type="button" class="choice-card compact" data-media-mode="video_only">
+                <div class="choice-head"><span class="choice-title">📹 仅下载视频</span></div>
+                <div class="choice-desc">纯画面无音轨</div>
+              </button>
+            </div>
+
+            <!-- Video Quality + Container -->
+            <div id="videoOptionsBox" class="sub-panel">
+              <div class="sub-label">视频清晰度上限</div>
+              <div class="pill-group" id="videoQualityPills">
+                <button type="button" class="pill-btn active" data-vq="best">✨ 最高原画 (4K/不限)</button>
+                <button type="button" class="pill-btn" data-vq="1440">2K (1440P)</button>
+                <button type="button" class="pill-btn" data-vq="1080">1080P 全高清 · 推荐</button>
+                <button type="button" class="pill-btn" data-vq="720">720P 高清</button>
+                <button type="button" class="pill-btn" data-vq="480">480P 省流</button>
+              </div>
+              <div class="sub-label mt-10">封装格式</div>
+              <div class="pill-group" id="videoContainerPills">
+                <button type="button" class="pill-btn active" data-vc="mp4">MP4（通用推荐）</button>
+                <button type="button" class="pill-btn" data-vc="mkv">MKV（兼容性强）</button>
+                <button type="button" class="pill-btn" data-vc="webm">WEBM（原生流）</button>
+              </div>
+            </div>
+
+            <!-- Audio Format + Quality -->
+            <div id="audioOptionsBox" class="sub-panel hidden">
+              <div class="sub-label">音频格式</div>
+              <div class="pill-group" id="audioFormatPills">
+                <button type="button" class="pill-btn active" data-af="mp3">MP3（通用推荐）</button>
+                <button type="button" class="pill-btn" data-af="m4a">M4A (AAC)</button>
+                <button type="button" class="pill-btn" data-af="flac">FLAC（无损）</button>
+                <button type="button" class="pill-btn" data-af="opus">OPUS（高音质小体积）</button>
+              </div>
+              <div class="sub-label mt-10">音频音质 / 码率</div>
+              <div class="pill-group" id="audioQualityPills">
+                <button type="button" class="pill-btn active" data-aq="0">✨ 最高音质（原始/320k · 推荐）</button>
+                <button type="button" class="pill-btn" data-aq="192K">高音质 (192 kbps)</button>
+                <button type="button" class="pill-btn" data-aq="128K">标准省流 (128 kbps)</button>
+              </div>
+            </div>
+
+            <div class="checkbox-row mt-12">
+              <label class="checkbox-label"><input type="checkbox" id="taskSubs" /> 下载中/英字幕</label>
+              <label class="checkbox-label"><input type="checkbox" id="taskEmbedThumb" checked /> 嵌入封面缩略图</label>
+              <label class="checkbox-label"><input type="checkbox" id="taskEmbedMeta" checked /> 写入元信息标签</label>
+            </div>
+          </div>
+
+          <!-- Step 3B: gallery-dl Visual Parameter Guide -->
+          <div class="wizard-step" id="gdlGuideSection">
+            <div class="step-label"><span class="step-num">3</span> 图集参数引导（gallery-dl）</div>
+            <div class="sub-label">抓取数量范围</div>
+            <div class="pill-group" id="gdlRangePills">
+              <button type="button" class="pill-btn active" data-range="">全部抓取（推荐）</button>
+              <button type="button" class="pill-btn" data-range="1-10">前 10 项</button>
+              <button type="button" class="pill-btn" data-range="1-50">前 50 项</button>
+              <button type="button" class="pill-btn" data-range="1-100">前 100 项</button>
+            </div>
+            <div class="form-grid mt-10">
+              <div class="form-group">
+                <label for="taskRange">自定义范围（如 1-20 或 5-15，留空为全部）</label>
+                <input id="taskRange" type="text" placeholder="留空表示抓取全部" />
+              </div>
+
+            </div>
+          </div>
+
+          <!-- Collapsible Advanced Options -->
+          <details class="adv-details">
+            <summary>高级选项（保存子目录 / Cookies / 临时代理）</summary>
+            <div class="form-grid mt-10">
+              <div class="form-group">
+                <label for="taskSubdir">保存子目录（可选）</label>
+                <input id="taskSubdir" type="text" placeholder="例如 youtube 或 pixiv/artist" />
+              </div>
+              <div class="form-group">
+                <label for="taskCookie">使用 Cookies</label>
+                <select id="taskCookie">
+                  <option value="">跟随全局设置</option>
+                </select>
+              </div>
+              <div class="form-group full">
+                <label for="taskProxy">临时代理覆盖（留空用全局代理，填 direct 强制直连）</label>
+                <input id="taskProxy" type="text" placeholder="留空则使用全局代理" />
+              </div>
+            </div>
+          </details>
+
+          <div class="checkbox-row" style="padding-top:4px;align-items:center;">
+            <label class="checkbox-label"><input type="checkbox" id="taskArchive" checked /> 启用去重归档（跳过已下载 ID）</label>
+            <label class="checkbox-label"><input type="checkbox" id="taskMetadata" /> 保存元数据 JSON</label>
+            <button type="button" class="btn btn-ghost btn-sm" id="clearArchiveBtn">清空去重记录</button>
+          </div>
+
+          <div class="wizard-submit-bar">
+            <div class="summary-preview" id="taskSummaryPreview"></div>
+            <button class="btn btn-primary" id="submitTaskBtn">添加到下载队列</button>
+          </div>
+        </div>
+
+        <div class="filter-bar">
+          <button class="chip active" data-filter="all">全部状态</button>
+          <button class="chip" data-filter="running">下载中</button>
+          <button class="chip" data-filter="queued">排队中</button>
+          <button class="chip" data-filter="completed">已完成</button>
+          <button class="chip" data-filter="failed">失败</button>
+          <button class="chip" data-filter="cancelled">已取消</button>
+          <span class="filter-sep"></span>
+          <button class="chip chip-engine active" data-engine="all">全部内核</button>
+          <button class="chip chip-engine" data-engine="yt-dlp">yt-dlp</button>
+          <button class="chip chip-engine" data-engine="gallery-dl">gallery-dl</button>
+        </div>
+
+        <div id="taskList" class="task-list"></div>
+      </section>
+
+      <!-- TAB: GALLERY -->
+      <section id="tab-gallery" class="tab-panel">
+        <header class="page-header">
+          <div>
+            <h1>媒体库预览</h1>
+            <p class="subtitle" id="galleryPathText">/</p>
+          </div>
+          <div class="header-actions">
+            <button class="btn btn-ghost" id="galleryUpBtn">返回上一级</button>
+            <button class="btn btn-ghost" id="refreshGalleryBtn">刷新</button>
+          </div>
+        </header>
+
+        <div id="folderGrid" class="folder-grid"></div>
+        <div id="mediaGrid" class="media-grid"></div>
+      </section>
+
+      <!-- TAB: COOKIES -->
+      <section id="tab-cookies" class="tab-panel">
+        <header class="page-header">
+          <div>
+            <h1>Cookies 管理</h1>
+            <p class="subtitle">导入 Netscape 格式 cookies.txt，gallery-dl 与 yt-dlp 均可直接调用</p>
+          </div>
+        </header>
+
+        <div class="card">
+          <div class="form-grid">
+            <div class="form-group">
+              <label for="cookieName">文件名</label>
+              <input id="cookieName" type="text" placeholder="例如 youtube.txt 或 pixiv.txt" />
+            </div>
+            <div class="form-group">
+              <label for="cookieFileInput">或从本地选择文件</label>
+              <input id="cookieFileInput" type="file" accept=".txt" />
+            </div>
+            <div class="form-group full">
+              <label for="cookieContent">Cookies 内容（Netscape 格式）</label>
+              <textarea id="cookieContent" rows="6" placeholder="# Netscape HTTP Cookie File"></textarea>
+            </div>
+          </div>
+          <div class="form-footer">
+            <span></span>
+            <button class="btn btn-primary" id="saveCookieBtn">保存 Cookies</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>已保存的 Cookies 文件</h3>
+          <div id="cookieList" class="simple-list"></div>
+        </div>
+      </section>
+
+      <!-- TAB: CONFIG -->
+      <section id="tab-config" class="tab-panel">
+        <header class="page-header">
+          <div>
+            <h1>gallery-dl 核心配置（gallery-dl.json）</h1>
+            <p class="subtitle">用于配置站点提取器、命名模板、睡眠间隔与 API 认证参数</p>
+          </div>
+          <div class="header-actions">
+            <button class="btn btn-primary" id="saveConfigBtn">保存配置</button>
+          </div>
+        </header>
+        <div class="card">
+          <textarea id="gdlConfigEditor" class="code-editor" rows="20" spellcheck="false"></textarea>
+        </div>
+      </section>
+
+      <!-- TAB: SETTINGS -->
+      <section id="tab-settings" class="tab-panel">
+        <header class="page-header">
+          <div>
+            <h1>代理设置与内核自动更新</h1>
+            <p class="subtitle">统一管理代理参数、下载目录、默认参数及双内核定时更新</p>
+          </div>
+          <div class="header-actions">
+            <button class="btn btn-primary" id="saveSettingsBtn">保存全部设置</button>
+          </div>
+        </header>
+
+        <div class="card">
+          <h3>代理参数设置</h3>
+          <div class="form-grid">
+            <div class="form-group">
+              <label for="setProxy">全局代理地址（HTTP / HTTPS / SOCKS5）</label>
+              <input id="setProxy" type="text" placeholder="http://127.0.0.1:7890 或 socks5://127.0.0.1:7891" />
+            </div>
+            <div class="form-group">
+              <label for="setNoProxy">直连例外列表（NO_PROXY，逗号分隔）</label>
+              <input id="setNoProxy" type="text" placeholder="localhost,127.0.0.1,bilibili.com" />
+            </div>
+          </div>
+          <div class="checkbox-row mt-12">
+            <label class="checkbox-label">
+              <input type="checkbox" id="setProxyDownloads" checked /> 下载任务启用全局代理（gallery-dl / yt-dlp）
+            </label>
+            <label class="checkbox-label">
+              <input type="checkbox" id="setProxyUpdates" checked /> 更新内核（pip）时也走全局代理
+            </label>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>内核状态与自动更新</h3>
+          <div class="kernel-grid" id="kernelInfoGrid">
+            <div class="kernel-box">
+              <div class="kernel-name">gallery-dl</div>
+              <div class="kernel-ver" id="gdlDetailVer">检测中...</div>
+            </div>
+            <div class="kernel-box">
+              <div class="kernel-name">yt-dlp</div>
+              <div class="kernel-ver" id="ytdlpDetailVer">检测中...</div>
+            </div>
+            <div class="kernel-box">
+              <div class="kernel-name">ffmpeg（合并高清音视频）</div>
+              <div class="kernel-ver" id="ffmpegDetailVer">检测中...</div>
+            </div>
+          </div>
+
+          <div class="form-grid mt-12">
+            <div class="form-group">
+              <label for="setAutoUpdateHours">定时自动更新周期（小时）</label>
+              <input id="setAutoUpdateHours" type="number" min="1" max="720" value="24" />
+            </div>
+            <div class="form-group">
+              <label for="setPipIndex">PyPI 镜像源（可选，无代理时推荐清华源）</label>
+              <input id="setPipIndex" type="text" placeholder="https://pypi.tuna.tsinghua.edu.cn/simple" />
+            </div>
+          </div>
+
+          <div class="checkbox-row mt-12">
+            <label class="checkbox-label">
+              <input type="checkbox" id="setAutoUpdate" checked /> 开启后台定时自动更新内核
+            </label>
+            <label class="checkbox-label">
+              <input type="checkbox" id="setAutoInstallStart" checked /> 启动时若缺少内核自动安装
+            </label>
+          </div>
+
+          <div class="form-footer">
+            <span class="subtitle" id="lastUpdateText">上次更新：暂无记录</span>
+            <div class="header-actions">
+              <button class="btn btn-ghost btn-sm" id="upgradeGdlBtn">仅更新 gallery-dl</button>
+              <button class="btn btn-ghost btn-sm" id="upgradeYtdlpBtn">仅更新 yt-dlp</button>
+              <button class="btn btn-primary btn-sm" id="upgradeAllBtn">立即更新全部内核</button>
+            </div>
+          </div>
+          <pre id="upgradeLog" class="log-box hidden"></pre>
+        </div>
+
+        <div class="card">
+          <h3>下载路径与默认行为</h3>
+          <div class="form-grid">
+            <div class="form-group full">
+              <label for="setDownloadDir">下载根目录 <span id="downloadPermBadge" style="margin-left:8px;font-weight:600;"></span></label>
+              <input id="setDownloadDir" type="text" placeholder="/vol1/..." />
+              <div id="authorizedPathsBar" class="filter-bar" style="margin-top:6px;margin-bottom:0;"></div>
+            </div>
+            <div class="form-group">
+              <label for="setDownloadSubdir">默认子目录（可选）</label>
+              <input id="setDownloadSubdir" type="text" placeholder="留空直接保存到根目录" />
+            </div>
+            <div class="form-group">
+              <label for="setConcurrency">同时下载任务数（1-6）</label>
+              <input id="setConcurrency" type="number" min="1" max="6" value="2" />
+            </div>
+            <div class="form-group">
+              <label for="setActiveCookie">全局默认 Cookies</label>
+              <select id="setActiveCookie">
+                <option value="">不使用</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="setYtdlpFormat">yt-dlp 默认画质</label>
+              <select id="setYtdlpFormat">
+                <option value="best">最佳画质（合并 MP4）</option>
+                <option value="1080p">最高 1080P（MP4）</option>
+                <option value="720p">最高 720P（MP4）</option>
+                <option value="audio_mp3">仅提取音频（MP3）</option>
+                <option value="audio_m4a">仅提取音频（M4A）</option>
+              </select>
+            </div>
+            <div class="form-group full">
+              <label for="setYtdlpTpl">yt-dlp 文件名模板</label>
+              <input id="setYtdlpTpl" type="text" placeholder="%(title)s [%(id)s].%(ext)s" />
+            </div>
+            <div class="form-group">
+              <label for="setGdlExtra">gallery-dl 默认附加参数</label>
+              <input id="setGdlExtra" type="text" placeholder="例如 --sleep-request 1.5" />
+            </div>
+            <div class="form-group">
+              <label for="setYtdlpExtra">yt-dlp 默认附加参数</label>
+              <input id="setYtdlpExtra" type="text" placeholder="例如 --embed-thumbnail --embed-metadata" />
+            </div>
+          </div>
+          <div class="checkbox-row mt-12">
+            <label class="checkbox-label">
+              <input type="checkbox" id="setUseArchive" checked /> 默认启用去重归档
+            </label>
+            <label class="checkbox-label">
+              <input type="checkbox" id="setYtdlpSubs" /> yt-dlp 默认下载字幕
+            </label>
+            <label class="checkbox-label">
+              <input type="checkbox" id="setWriteMetadata" /> 默认保存元数据 JSON
+            </label>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Task Log Modal -->
+  <div id="logModal" class="modal hidden">
+    <div class="modal-backdrop"></div>
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h3 id="logModalTitle">任务日志</h3>
+        <button class="btn btn-ghost btn-sm" id="closeLogModalBtn">关闭</button>
+      </div>
+      <pre id="logModalBody" class="log-box modal-log"></pre>
+    </div>
+  </div>
+
+  <!-- Lightbox Preview -->
+  <div id="lightbox" class="modal hidden">
+    <div class="modal-backdrop"></div>
+    <div class="lightbox-body">
+      <img id="lightboxImg" src="" alt="" class="hidden" />
+      <video id="lightboxVideo" src="" controls class="hidden"></video>
+      <audio id="lightboxAudio" src="" controls class="hidden"></audio>
+      <div class="lightbox-caption">
+        <span id="lightboxName"></span>
+        <button class="btn btn-ghost btn-sm" id="closeLightboxBtn">关闭</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="app.js?v=1.0.7"></script>
+</body>
+</html>

@@ -1,0 +1,25 @@
+[
+  {
+    "stepTitle": "基础与代理配置",
+    "items": [
+      {
+        "type": "tips",
+        "helpText": "首次启动会自动创建独立虚拟环境并安装 gallery-dl 与 yt-dlp 内核（也可在应用内随时手动更新或开启定时自动更新）。"
+      },
+      {
+        "type": "text",
+        "field": "wizard_proxy",
+        "label": "全局 HTTP / SOCKS5 代理（可选）",
+        "initValue": "",
+        "placeholder": "例如 http://127.0.0.1:7890 或 socks5://127.0.0.1:7891"
+      },
+      {
+        "type": "text",
+        "field": "wizard_pip_index",
+        "label": "PyPI 镜像源（可选，国内推荐清华源）",
+        "initValue": "",
+        "placeholder": "https://pypi.tuna.tsinghua.edu.cn/simple"
+      }
+    ]
+  }
+]

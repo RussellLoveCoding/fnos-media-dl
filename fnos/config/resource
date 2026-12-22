@@ -1,0 +1,12 @@
+{
+  "data-share": {
+    "shares": [
+      {
+        "name": "media-dl"
+      },
+      {
+        "name": "media-dl/downloads"
+      }
+    ]
+  }
+}

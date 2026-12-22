@@ -1,0 +1,8 @@
+__pycache__/
+*.py[cod]
+*.fpk
+*.sha256
+.DS_Store
+dist/
+.venv/
+venv/
